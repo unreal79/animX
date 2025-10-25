@@ -24,11 +24,11 @@ end
 
 --Borrowed from [euler](https://github.com/YoungNeer/euler)
 function round(value,precision)
-	local temp = 10^(precision or 0)	
-	if value >= 0 then 
+	local temp = 10^(precision or 0)
+	if value >= 0 then
 		return math.floor(value * temp + 0.5) / temp
-	else 
-		return math.ceil(value * temp - 0.5) / temp 
+	else
+		return math.ceil(value * temp - 0.5) / temp
 	end
 end
 
@@ -36,7 +36,7 @@ end
 local function removePath(filename)
 	local pos=1
 	local i = string.find(filename,'[\\/]', pos)
-	pos=i
+	pos=i or 1
 	while i do
 		i = string.find(filename,'[\\/]', pos)
 		if i then
@@ -127,7 +127,7 @@ function animx.newAnimation(params)
 		]]--
 
 		--if user has not given sprites per row then let qh simply be image height
-		if not spr then 
+		if not spr then
 			qh=qh or img:getHeight()
 		else
 			if not qh then
@@ -151,7 +151,7 @@ function animx.newAnimation(params)
 			--If user has given us some quads to work with - we set this to zero if nil
 			nq=nq or 0
 		end
-		
+
 		spr = spr or nq
 
 		--If user has not given anything dissecting then make the image a quad!
@@ -196,7 +196,7 @@ function animx.newAnimation(params)
 			assert(qw and qh,"animX Error: Quad dimensions coudn't be calculated in `newAnimation`!")
 			--IMPORTANT: We want integers not highly precise floats or doubles
 			qw,qh=round(qw),round(qh)
-		end		
+		end
 
 		--Calculate offset from the startpoint
 		if startPoint then
@@ -231,7 +231,11 @@ function animx.newAnimation(params)
 		['texture']=img,
 		['frames']=quads
 	}
-	table.insert(animx.animObjs,setmetatable(animation_obj,{__index=Animation}))	
+	setmetatable(animation_obj,{__index=Animation})
+
+	-- Always add to global list for animx.update() to work
+	table.insert(animx.animObjs, animation_obj)
+
 	animation_obj:onAnimStart(onAnimStart):init(startingFrame,delay)
 	animation_obj
 		:onAnimOver(onAnimOver)
@@ -239,8 +243,8 @@ function animx.newAnimation(params)
 		:onChange(onChange)
 		:onCycleOver(onCycleOver)
 		:onUpdate(onUpdate)
-	
-	return animx.animObjs[#animx.animObjs]
+
+	return animation_obj
 end
 
 --[[:-
@@ -300,7 +304,7 @@ end
 		The actor itself
 ]]--
 function Actor:addAnimation(name,anim)
-	if anim.cache and anim.direction then 
+	if anim.cache and anim.direction then
 		--User provided an already created animation
 		self.animations[name]=anim
 	else
@@ -325,18 +329,21 @@ function animx.newAnimationXML(image,filename)
 			local _, frameNo = string.match(line, "name=([\"'])(.-)%1")
 			frameNo=tonumber(frameNo)
 			--Frames must start from 1!
-			if not frameNo or frameNo<=0 then goto continue end
+			if not frameNo or frameNo<=0 then
+				print("avoid to use goto in anumX")
+				-- goto continue
+			else
+				assert(not t[frameNo],
+					"animX Error!! Duplicate Frames found for ("..frameNo..") for "..filename
+				)
+				local _, x = string.match(line, "x=([\"'])(.-)%1")
+				local _, y = string.match(line, "y=([\"'])(.-)%1")
+				local _, width = string.match(line, "width=([\"'])(.-)%1")
+				local _, height = string.match(line, "height=([\"'])(.-)%1")
 
-			assert(not t[frameNo],
-				"animX Error!! Duplicate Frames found for ("..frameNo..") for "..filename
-			)
-			local _, x = string.match(line, "x=([\"'])(.-)%1")
-			local _, y = string.match(line, "y=([\"'])(.-)%1")
-			local _, width = string.match(line, "width=([\"'])(.-)%1")
-			local _, height = string.match(line, "height=([\"'])(.-)%1")
-			
-			t[frameNo]=love.graphics.newQuad(x,y,width,height,sw,sh)
-			::continue::
+				t[frameNo]=love.graphics.newQuad(x,y,width,height,sw,sh)
+			end
+			-- ::continue::
 		end
 		i=i+1
 	end
@@ -359,19 +366,22 @@ function animx.newActorXML(image,filename)
 			local animName=frameNo:match('[%a ]+')
 			frameNo=tonumber(frameNo:match('%d+'))
 			--Frames must exist and must start from 1! Also animation name must be present
-			if not animName or not frameNo or frameNo<=0 then goto continue end
+			if not animName or not frameNo or frameNo<=0 then
+				-- goto continue
+				print("avoid to use goto in anumX")
+			else
+				if not t[animName] then t[animName]={} end
+				assert(not t[animName][frameNo],
+					"animX Error!! Duplicate Frames found for ("..frameNo..") for "..filename
+				)
+				local _, x = string.match(line, "x=([\"'])(.-)%1")
+				local _, y = string.match(line, "y=([\"'])(.-)%1")
+				local _, width = string.match(line, "width=([\"'])(.-)%1")
+				local _, height = string.match(line, "height=([\"'])(.-)%1")
 
-			if not t[animName] then t[animName]={} end
-			assert(not t[animName][frameNo],
-				"animX Error!! Duplicate Frames found for ("..frameNo..") for "..filename
-			)
-			local _, x = string.match(line, "x=([\"'])(.-)%1")
-			local _, y = string.match(line, "y=([\"'])(.-)%1")
-			local _, width = string.match(line, "width=([\"'])(.-)%1")
-			local _, height = string.match(line, "height=([\"'])(.-)%1")
-			
-			t[animName][frameNo]=love.graphics.newQuad(x,y,width,height,sw,sh)
-			::continue::
+				t[animName][frameNo]=love.graphics.newQuad(x,y,width,height,sw,sh)
+			end
+			-- ::continue::
 		end
 		i=i+1
 	end
@@ -388,7 +398,7 @@ end
 function Animation:exportToXML(filename)
 	filename=removePath(filename)
 	if fileExists(filename) then
-		if not animx.hideWarnings then 
+		if not animx.hideWarnings then
 			error(string.format("animX Warning! File '%s' Already Exists!",filename))
 		end
 	end
@@ -402,17 +412,21 @@ function Animation:exportToXML(filename)
 	end
 	local sname,x,y,width,height
 
-	outfile:write(string.format('<TextureAtlas imageName="%s">\n',removeExtension(filename)))
-	for i=1,#self.frames do
-		x,y,width,height=self.frames[i]:getViewport()
-		outfile:write(
-			string.format('\t<SubTexture name="%i" x="%i" y="%i" width="%i" height="%i"/>\n',
-				i,x,y,width,height
+	if outfile then
+		outfile:write(string.format('<TextureAtlas imageName="%s">\n',removeExtension(filename)))
+		for i=1,#self.frames do
+			x,y,width,height=self.frames[i]:getViewport()
+			outfile:write(
+				string.format('\t<SubTexture name="%i" x="%i" y="%i" width="%i" height="%i"/>\n',
+					i,x,y,width,height
+				)
 			)
-		)
+		end
+		outfile:write("</TextureAtlas>")
+		return outfile:close()
+	else
+		error("animx Error! Something's wrong with the io")
 	end
-	outfile:write("</TextureAtlas>")
-	return outfile:close()
 end
 
 --[[
@@ -425,7 +439,7 @@ end
 function Actor:exportToXML(filename)
 	filename=removePath(filename)
 	if fileExists(filename) then
-		if not animx.hideWarnings then 
+		if not animx.hideWarnings then
 			error(string.format("animX Warning! File '%s' Already Exists!",filename))
 		end
 	end
@@ -439,30 +453,60 @@ function Actor:exportToXML(filename)
 	end
 	local sname,x,y,width,height
 
-	outfile:write(string.format('<TextureAtlas imageName="%s">\n',removeExtension(filename)))
-	for anim in pairs(self.animations) do
-		for i=1,#self.animations[anim].frames do
-			x,y,width,height=self.animations[anim].frames[i]:getViewport()
-			outfile:write(
-				string.format('\t<SubTexture name="%s" x="%i" y="%i" width="%i" height="%i"/>\n',
-					anim..i,x,y,width,height
+	if outfile then
+		outfile:write(string.format('<TextureAtlas imageName="%s">\n',removeExtension(filename)))
+		for anim in pairs(self.animations) do
+			for i=1,#self.animations[anim].frames do
+				x,y,width,height=self.animations[anim].frames[i]:getViewport()
+				outfile:write(
+					string.format('\t<SubTexture name="%s" x="%i" y="%i" width="%i" height="%i"/>\n',
+						anim..i,x,y,width,height
+					)
 				)
-			)
+			end
 		end
+		outfile:write("</TextureAtlas>")
+		return outfile:close()
+	else
+		error("animx Error! Something's wrong with the io")
 	end
-	outfile:write("</TextureAtlas>")
-	return outfile:close()
 end
 
 --Updates all the animation objects at once so you won't see them in your code
 function animx.update(dt)
 	for i=1,#animx.animObjs do
-		animx.animObjs[i]:update(dt)
+		if animx.animObjs[i] then
+			animx.animObjs[i]:update(dt)
+		end
 	end
 end
 
-love.update=function(dt) animx.update(dt) end
-animx.newAnimatedSprite=animx.newActor
+--Manually clear the image cache (useful for freeing memory)
+function animx.clearImageCache()
+	for k in pairs(imgCache) do
+		imgCache[k] = nil
+	end
+	collectgarbage("collect")
+end
+
+--Remove a specific animation from the global list
+function animx.removeAnimation(anim)
+	for i = #animx.animObjs, 1, -1 do
+		if animx.animObjs[i] == anim then
+			table.remove(animx.animObjs, i)
+			return true
+		end
+	end
+	return false
+end
+
+--Clear all animations (useful for scene changes)
+function animx.clearAllAnimations()
+	animx.animObjs = {}
+end
+
+-- love.update=function(dt) animx.update(dt) end
+-- animx.newAnimatedSprite=animx.newActor -- ?
 
 return animx
 

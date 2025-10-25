@@ -5,31 +5,31 @@
 
 --Unlike iffy we use metatables
 local Animation={
-	texture,           --the spritesheet for the animation
-	frames,            --the frames in the animation
-	duration,          --duration for each sprite- a smart table (idea stolen from Walt)
-	cache,             --an internal variable to account for same duration across multiple frames
-	mode,              --the mode of the animation - {'loop'/'rewind'/'once'/'bounce',times}
-	direction,         --the sense of the animation
-	curFrame,          --the current frame that's being rendered
-	active,            --whether the animation is being played or not
-	curTimes,          --keeps count of number of times animation executed
-	timer,             --an internal timer variable
-	p_flipX,           --whether to flip along x-axis [internal]
-	p_flipY,           --whether to flip along y-axis [internal]
-	p_onCycleOver,     --handler called when an animation cycle is complete [internal]
-	p_onAnimOver,      --handler called when the entire animation is over [internal]
-	p_onAnimStart,     --handler called when the animation is started [internal]
-	p_onAnimRestart,   --handler called whenever the animation is restarted [internal]
-	p_onChange,        --handler called whenever current frame is changed [internal]
-	p_onUpdate,        --called at every frame regardless of it's active property [internal]
+	texture = {},           --the spritesheet for the animation
+	frames = {},            --the frames in the animation
+	duration = {},          --duration for each sprite- a smart table (idea stolen from Walt)
+	cache = {},             --an internal variable to account for same duration across multiple frames
+	mode = {},              --the mode of the animation - {'loop'/'rewind'/'once'/'bounce',times}
+	direction = 1,         --the sense of the animation
+	curFrame = 1,          --the current frame that's being rendered
+	active = false,            --whether the animation is being played or not
+	curTimes = 0,          --keeps count of number of times animation executed
+	timer = 0,             --an internal timer variable
+	p_flipX = false,           --whether to flip along x-axis [internal]
+	p_flipY = false,           --whether to flip along y-axis [internal]
+	p_onCycleOver = function(...) end,     --handler called when an animation cycle is complete [internal]
+	p_onAnimOver = function(...) end,      --handler called when the entire animation is over [internal]
+	p_onAnimStart = function(...) end,     --handler called when the animation is started [internal]
+	p_onAnimRestart = function(...) end,   --handler called whenever the animation is restarted [internal]
+	p_onChange = function(...) end,        --handler called whenever current frame is changed [internal]
+	p_onUpdate = function(...) end,        --called at every frame regardless of it's active property [internal]
 }
 
 --an internal function which just sets the default values
 function Animation:init(startingFrame,delay)
 	self:setDelay(delay)
 	self.startingFrame=startingFrame
-	self:start()	
+	self:start()
 	self.mode={'loop',1}
 end
 
@@ -205,7 +205,7 @@ end
 function Animation:stop()
 	--It is important that active is first set to false and then handler is called
 	self.active=false
-	self.p_onAnimOver(self)	
+	self.p_onAnimOver(self)
 end
 
 --gets the duration of the given frame or current frame if provided nil
@@ -227,14 +227,14 @@ end
 function Animation:setDelay(frame,delay)
 	if not delay then
 		--Set delay for all frames
-		delay,frame=frame
+		delay,frame=frame, nil
 		self.duration={delay}
 		self.cache={self:getSize()}
 		return self
 	end
 	--Set delay for only one frame
 	assert(frame>=1 and frame<=self:getSize(),"animX Error: Frame is out of bounds!")
-	
+
 	local u,v=1,1
 
 	for i=1,self:getSize() do
@@ -296,7 +296,7 @@ function Animation:update(dt)
 	if self.timer>delay then
 		self.timer=self.timer%delay
 		self:change()
-		if self.curFrame>self:getSize() then			
+		if self.curFrame>self:getSize() then
 			self:cycle()
 			if self:getMode()=='bounce' then
 				--If we are bouncing and we are done then stop
@@ -326,7 +326,7 @@ function Animation:update(dt)
 
 		elseif self.curFrame<1 then
 			self.curFrame=1
-			
+
 			if self:getMode()=='bounce' then
 				self:cycle()
 			end
@@ -372,6 +372,30 @@ end
 
 --This function is not defined here but on the main library file!
 Animation.exportToXML=nil
+
+--Cleanup resources to prevent memory leaks
+function Animation:destroy()
+	-- Clear all callbacks
+	self.p_onAnimOver = nil
+	self.p_onCycleOver = nil
+	self.p_onAnimStart = nil
+	self.p_onAnimRestart = nil
+	self.p_onChange = nil
+	self.p_onUpdate = nil
+
+	-- Clear frames (quads will be garbage collected)
+	self.frames = {}
+	self.duration = {}
+	self.cache = {}
+
+	-- Clear texture reference
+	self.texture = nil
+
+	-- Mark as inactive
+	self.active = false
+
+	return self
+end
 
 --Just setting some aliases- kinda my speciality
 

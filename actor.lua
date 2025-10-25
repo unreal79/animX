@@ -4,9 +4,9 @@
 ]]
 
 local Actor={
-	animations,        --list of all the animations in the actor
-	current,           --the current animation (by it's name)
-	p_onAnimSwitch,    --handler called when an animation is switched [internal]
+	animations = {},        --list of all the animations in the actor
+	current = nil,           --the current animation (by it's name)
+	p_onAnimSwitch = function(...) end,    --handler called when an animation is switched [internal]
 }
 
 --an internal function which just sets the default values
@@ -42,7 +42,7 @@ end
 
 --Starts the animation for the actor
 function Actor:startAnimation()
-	if self:getCurrentAnimation() then
+	if not self:isActive() and self:getCurrentAnimation() then
 		self:getCurrentAnimation():start()
 	end
 	return self
@@ -94,7 +94,7 @@ function Actor:getWidth() return self:getCurrentAnimation():getWidth() end
 function Actor:getHeight() return self:getCurrentAnimation():getHeight() end
 
 --Sets the style of the image
-function Actor:setStyle(val) self:getCurrentAnimation():setStyle(val) return self end 
+function Actor:setStyle(val) self:getCurrentAnimation():setStyle(val) return self end
 
 --Flips the current animation
 function Actor:flip(...) self:getCurrentAnimation():flip(...) return self end
@@ -103,6 +103,49 @@ function Actor:flipY(...) self:getCurrentAnimation():flipY(...) return self end
 
 function Actor:render(...)
 	self:getCurrentAnimation():render(...)
+end
+
+--Update the current animation
+function Actor:update(dt)
+	if self:getCurrentAnimation() then
+		self:getCurrentAnimation():update(dt)
+	end
+	return self
+end
+
+--Cleanup resources to prevent memory leaks
+function Actor:destroy()
+	-- Stop current animation
+	if self:isActive() then
+		self:stopAnimation()
+	end
+
+	-- Get reference to animx module (should be available as global)
+	local animx = _G.animx
+
+	-- Destroy all animations and remove them from global list
+	for name, anim in pairs(self.animations) do
+		if anim then
+			-- Remove from global animx.animObjs list
+			if animx and animx.removeAnimation then
+				animx.removeAnimation(anim)
+			end
+
+			-- Destroy the animation
+			if anim.destroy then
+				anim:destroy()
+			end
+		end
+	end
+
+	-- Clear animations table
+	self.animations = {}
+	self.current = nil
+
+	-- Clear callback
+	self.p_onAnimSwitch = nil
+
+	return self
 end
 
 --==Aliases==--
